@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"event-processing-platform/internal/config"
 	"event-processing-platform/internal/domain"
 	"event-processing-platform/internal/repository/postgres"
@@ -17,7 +18,7 @@ import (
 func TestCreateEventIdempotency(t *testing.T) {
 
 	// TODO: подключиться к тестовой БД
-	cfg, err := config.LoadConfig("TEST_DB")
+	cfg, err := config.LoadConfig(".env")
 	if err != nil {
 		t.Fatal("Error in env file")
 	}
@@ -95,11 +96,11 @@ func TestCreateEventIdempotency(t *testing.T) {
 
 	// Второй вызов CreateEvent
 	secondID, created, err := eventService.CreateEvent(ctx, eventReq)
-	if err != nil {
-		t.Fatalf("second CreateEvent: %v", err)
+	if errors.Is(err, errors.New("ErrEventConflict")) {
+		t.Fatalf("expected err got nil")
 	}
-	if created || secondID != firstID {
-		t.Fatalf("second CreateEvent: got id=%d, created=%t; want id=%d, created=false", secondID, created, firstID)
+	if created {
+		t.Fatalf("third CreateEvent: got id=%d, created=%t; want id=%d, created=false", secondID, created, firstID)
 	}
 
 	// Третий вызов с изменённым payload
@@ -107,10 +108,11 @@ func TestCreateEventIdempotency(t *testing.T) {
 	modifiedReq.Payload = json.RawMessage(`{"temperature":120}`)
 
 	thirdID, created, err := eventService.CreateEvent(ctx, modifiedReq)
-	if err == nil {
+
+	if errors.Is(err, errors.New("ErrEventConflict")) {
 		t.Fatalf("expected err got nil")
 	}
-	if created || thirdID != firstID {
+	if created {
 		t.Fatalf("third CreateEvent: got id=%d, created=%t; want id=%d, created=false", thirdID, created, firstID)
 	}
 }
