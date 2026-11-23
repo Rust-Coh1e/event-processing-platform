@@ -36,19 +36,19 @@ func (es EventService) CreateEvent(ctx context.Context, req domain.EventRequest)
 	}
 
 	// 2. Бизнес-валидация (требует обращения к БД)
-	exists, err := es.repo.ExistsByID(ctx, req.EventID)
-	if err != nil {
-		return 0, false, fmt.Errorf("failed to check event existence: %w", err)
-	}
-	if exists {
-		return 0, false, ErrEventDuplicate
-	}
+	// exists, err := es.repo.ExistsByID(ctx, req.EventID)
+	// if err != nil {
+	// 	return 0, false, fmt.Errorf("failed to check event existence: %w", err)
+	// }
+	// if exists {
+	// 	return 0, false, ErrEventDuplicate
+	// }
 
 	// 3. Создание и сохранение
 	event := domain.NewEventFromRequest(req)
 	var id int
 	var new bool
-	id, new, err = es.repo.Save(ctx, event)
+	id, new, err := es.repo.Save(ctx, event)
 	if err != nil {
 		return 0, false, fmt.Errorf("failed to save event: %w", err)
 	}

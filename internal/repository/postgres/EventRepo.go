@@ -2,9 +2,14 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"event-processing-platform/internal/domain"
+	"fmt"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -31,14 +36,31 @@ func (ER EventRepo) ExistsByID(ctx context.Context, event_id uuid.UUID) (bool, e
 
 }
 
+var JSONRawComparer = cmp.Comparer(func(x, y json.RawMessage) bool {
+	if len(x) == 0 && len(y) == 0 {
+		return true
+	}
+	var vx, vy any
+	if err := json.Unmarshal(x, &vx); err != nil {
+		return false
+	}
+	if err := json.Unmarshal(y, &vy); err != nil {
+		return false
+	}
+	return cmp.Equal(vx, vy)
+})
+
+func EqualEvents(a, b domain.Event) bool {
+	return cmp.Equal(a, b, JSONRawComparer)
+}
+
 func (ER EventRepo) Save(ctx context.Context, req domain.Event) (int, bool, error) {
 	query := `INSERT INTO events (event_id, device_id, event_type, occurred_at, payload)
 				VALUES ($1, $2, $3, $4, $5)
-				ON CONFLICT (event_id) DO UPDATE
-				SET event_id = EXCLUDED.event_id
-				RETURNING id, (xmax = 0) AS is_created`
+				ON CONFLICT (event_id) DO NOTHING
+				RETURNING id`
 	var id int
-	var created bool
+	// var created bool
 
 	err := ER.pool.QueryRow(
 		ctx,
@@ -48,11 +70,35 @@ func (ER EventRepo) Save(ctx context.Context, req domain.Event) (int, bool, erro
 		req.EventType,
 		req.OccurredAt,
 		req.Payload,
-		req.CreatedAt,
-	).Scan(&id, &created)
+		// req.CreatedAt,
+	).Scan(&id)
 
-	if err != nil {
+	switch {
+	case err == nil:
+		// Новое событие
+		return id, true, nil
+
+	case errors.Is(err, pgx.ErrNoRows):
+		// Конфликт по event_id
+		// TODO: получить существующую запись
+		query := `SELECT event_id, device_id, event_type, occurred_at, payload JSONB, FROM events WHERE event_id = $1`
+		var event domain.Event
+
+		// TODO: сравнить содержимое
+		err = ER.pool.QueryRow(
+			ctx,
+			query,
+			req.EventID,
+			// req.CreatedAt,
+		).Scan(&event)
+
+		if diff := cmp.Diff(event, req, JSONRawComparer); diff != "" {
+			return 0, false, fmt.Errorf("ErrEventConflict")
+		}
+		return id, false, nil
+
+	default:
+		// Настоящая ошибка PostgreSQL
 		return 0, false, err
 	}
-	return id, created, nil
 }
