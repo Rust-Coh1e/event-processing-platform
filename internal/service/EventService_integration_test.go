@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"event-processing-platform/internal/config"
 	"event-processing-platform/internal/domain"
 	"event-processing-platform/internal/repository/postgres"
 	"os"
@@ -16,22 +17,27 @@ import (
 func TestCreateEventIdempotency(t *testing.T) {
 
 	// TODO: подключиться к тестовой БД
-	conn := `postgresql://app_user:strong_password@localhost:5456/app_db?sslmode=prefer`
-
-	var ctx context.Context
-
-	pool, err := pgxpool.New(ctx, conn)
+	cfg, err := config.LoadConfig("TEST_DB")
 	if err != nil {
-		t.Fatalf("failed to create db pool", "err", err)
+		t.Fatal("Error in env file")
+	}
+
+	ctx := context.Background()
+
+	pool, err := pgxpool.New(ctx, cfg.TestDB)
+	if err != nil {
+		t.Fatalf("failed to create db pool %v", err)
 	}
 	// Гарантируем закрытие соединений при выходе из main
-	defer pool.Close()
+	t.Cleanup(func() {
+		pool.Close()
+	})
 
 	pingCtx, close := context.WithTimeout(ctx, time.Second*10)
 	defer close()
 
 	if err := pool.Ping(pingCtx); err != nil {
-		t.Fatalf("failed to ping db", "err", err)
+		t.Fatalf("failed to ping db %v", err)
 	}
 	schema, err := os.ReadFile("../../init-db/init.sql")
 	if err != nil {
@@ -60,6 +66,24 @@ func TestCreateEventIdempotency(t *testing.T) {
     	}`),
 	}
 
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(
+			context.Background(),
+			5*time.Second,
+		)
+		defer cancel()
+
+		_, err := pool.Exec(
+			ctx,
+			"DELETE FROM events WHERE event_id = $1",
+			eventReq.EventID,
+		)
+
+		if err != nil {
+			t.Errorf("cleanup event: %v", err)
+		}
+	})
+
 	// Первый вызов CreateEvent
 	firstID, created, err := eventService.CreateEvent(ctx, eventReq)
 	if err != nil {
@@ -83,8 +107,8 @@ func TestCreateEventIdempotency(t *testing.T) {
 	modifiedReq.Payload = json.RawMessage(`{"temperature":120}`)
 
 	thirdID, created, err := eventService.CreateEvent(ctx, modifiedReq)
-	if err != nil {
-		t.Fatalf("third CreateEvent: %v", err)
+	if err == nil {
+		t.Fatalf("expected err got nil")
 	}
 	if created || thirdID != firstID {
 		t.Fatalf("third CreateEvent: got id=%d, created=%t; want id=%d, created=false", thirdID, created, firstID)

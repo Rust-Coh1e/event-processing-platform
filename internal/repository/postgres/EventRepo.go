@@ -79,18 +79,27 @@ func (ER EventRepo) Save(ctx context.Context, req domain.Event) (int, bool, erro
 		return id, true, nil
 
 	case errors.Is(err, pgx.ErrNoRows):
-		// Конфликт по event_id
-		// TODO: получить существующую запись
-		query := `SELECT event_id, device_id, event_type, occurred_at, payload JSONB, FROM events WHERE event_id = $1`
-		var event domain.Event
+		query := `
+			SELECT id, event_id, device_id, event_type, occurred_at, payload
+			FROM events
+			WHERE event_id = $1
+		`
 
-		// TODO: сравнить содержимое
-		err = ER.pool.QueryRow(
-			ctx,
-			query,
-			req.EventID,
-			// req.CreatedAt,
-		).Scan(&event)
+		var event domain.Event
+		err = ER.pool.QueryRow(ctx, query, req.EventID).Scan(
+			&id,
+			&event.EventID,
+			&event.DeviceID,
+			&event.EventType,
+			&event.OccurredAt,
+			&event.Payload,
+		)
+		if err != nil {
+			return 0, false, fmt.Errorf("get existing event: %w", err)
+		}
+
+		// сравнял поля для проверки
+		req.CreatedAt = event.CreatedAt
 
 		if diff := cmp.Diff(event, req, JSONRawComparer); diff != "" {
 			return 0, false, fmt.Errorf("ErrEventConflict")
