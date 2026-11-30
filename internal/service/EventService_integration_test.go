@@ -96,23 +96,28 @@ func TestCreateEventIdempotency(t *testing.T) {
 
 	// Второй вызов CreateEvent
 	secondID, created, err := eventService.CreateEvent(ctx, eventReq)
-	if errors.Is(err, errors.New("ErrEventConflict")) {
-		t.Fatalf("expected err got nil")
+	if err != nil {
+		t.Fatalf("second CreateEvent: %v", err)
 	}
-	if created {
-		t.Fatalf("third CreateEvent: got id=%d, created=%t; want id=%d, created=false", secondID, created, firstID)
+
+	if created || secondID != firstID {
+		t.Fatalf(
+			"expected same id=%d, created=false; got id=%d, created=%v",
+			firstID, secondID, created,
+		)
 	}
 
 	// Третий вызов с изменённым payload
 	modifiedReq := eventReq
 	modifiedReq.Payload = json.RawMessage(`{"temperature":120}`)
 
-	thirdID, created, err := eventService.CreateEvent(ctx, modifiedReq)
+	_, created, err = eventService.CreateEvent(ctx, modifiedReq)
 
-	if errors.Is(err, errors.New("ErrEventConflict")) {
-		t.Fatalf("expected err got nil")
+	if !errors.Is(err, ErrValidation) {
+		t.Fatalf("expected ErrEventConflict, got: %v", err)
 	}
+
 	if created {
-		t.Fatalf("third CreateEvent: got id=%d, created=%t; want id=%d, created=false", thirdID, created, firstID)
+		t.Fatal("conflicting event must not be created")
 	}
 }
