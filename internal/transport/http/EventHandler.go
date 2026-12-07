@@ -6,11 +6,14 @@ import (
 	"errors"
 	"event-processing-platform/internal/domain"
 	"event-processing-platform/internal/service"
+	"fmt"
 	"net/http"
+	"strconv"
 )
 
 type EventService interface {
 	CreateEvent(ctx context.Context, req domain.EventRequest) (int, bool, error)
+	GetByID(ctx context.Context, id int) (domain.EventRepoRec, error)
 }
 
 type EventHandler struct {
@@ -63,4 +66,36 @@ func (event *EventHandler) CreateEvent(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(200)
 	}
 	_, _ = w.Write(data)
+}
+
+func (event *EventHandler) List(w http.ResponseWriter, r *http.Request) {
+	filter := r.URL.Query()
+
+}
+
+func (event *EventHandler) GetEvent(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+
+	if id == "" {
+		http.Error(w, "Bad request: need id", http.StatusBadRequest)
+		return
+	}
+	idI, err := strconv.Atoi(id)
+	if err != nil {
+		errStr := fmt.Sprintf("Error convertint int:%w", err)
+		http.Error(w, errStr, http.StatusBadRequest)
+		return
+	}
+	res, err := event.service.GetByID(r.Context(), idI)
+	if err != nil {
+		errStr := fmt.Sprintf("DB err: %v", err)
+		http.Error(w, errStr, http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json;")
+	if err := json.NewEncoder(w).Encode(res); err != nil {
+		http.Error(w, "Ошибка кодирования", http.StatusInternalServerError)
+		return
+	}
+
 }

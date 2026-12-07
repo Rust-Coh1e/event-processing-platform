@@ -31,6 +31,41 @@ type EventRequest struct {
 	Payload    json.RawMessage `json:"payload" validate:"required"`
 }
 
+type EventRepoRec struct {
+	ID         int64           `json:"id"`
+	EventID    uuid.UUID       `json:"event_id"`
+	DeviceID   string          `json:"device_id"`
+	EventType  string          `json:"event_type"`
+	OccurredAt time.Time       `json:"occurred_at"`
+	Payload    json.RawMessage `json:"payload" validate:"required"`
+	CreatedAt  time.Time       `json:"created_at"`
+}
+
+type EventsReq struct {
+	// ID         int64           `json:"id"`
+	// EventID    uuid.UUID       `json:"event_id"`
+	DeviceID  *string
+	EventType *string
+	From      *time.Time
+	To        *time.Time
+	Limit     int
+	Offset    int
+}
+
+type EventsListResult struct {
+	// ID         int64           `json:"id"`
+	// EventID    uuid.UUID       `json:"event_id"`
+	Events []EventRepoRec
+	Total  int
+}
+
+func NewEventsListResult() *EventsListResult {
+	return &EventsListResult{
+		Events: make([]EventRepoRec, 1),
+		Total:  0,
+	}
+}
+
 func NewEventFromRequest(er EventRequest) Event {
 	return Event{
 		EventID:    er.EventID,

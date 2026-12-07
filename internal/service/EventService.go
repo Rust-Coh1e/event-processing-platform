@@ -12,6 +12,7 @@ import (
 type EventRepo interface {
 	ExistsByID(ctx context.Context, event_id uuid.UUID) (bool, error)
 	Save(ctx context.Context, req domain.Event) (int, bool, error)
+	GetByID(ctx context.Context, id int) (domain.EventRepoRec, error)
 }
 
 type EventService struct {
@@ -54,4 +55,12 @@ func (es EventService) CreateEvent(ctx context.Context, req domain.EventRequest)
 	}
 
 	return id, new, nil
+}
+
+func (es EventService) GetByID(ctx context.Context, id int) (domain.EventRepoRec, error) {
+	res, err := es.repo.GetByID(ctx, id)
+	if err != nil {
+		return domain.EventRepoRec{}, err
+	}
+	return res, err
 }

@@ -111,3 +111,63 @@ func (ER EventRepo) Save(ctx context.Context, req domain.Event) (int, bool, erro
 		return 0, false, err
 	}
 }
+
+func (ER EventRepo) GetByID(ctx context.Context, id int) (domain.EventRepoRec, error) {
+	var res domain.EventRepoRec
+	query := `SELECT id, event_id, device_id, event_type, occurred_at, payload, created_at FROM events
+			  WHERE id = $1 `
+	err := ER.pool.QueryRow(ctx, query, id).Scan(
+		&res.ID,
+		&res.EventID,
+		&res.DeviceID,
+		&res.EventType,
+		&res.OccurredAt,
+		&res.Payload,
+		&res.CreatedAt,
+	)
+	if err != nil {
+		return res, err // При подобном ответе проверить ErrNoRows
+	}
+	return res, err
+}
+
+func (ER EventRepo) List(ctx context.Context, filter domain.EventsReq) (domain.EventsListResult, error) {
+
+	query := `
+    SELECT id, event_id, device_id, event_type,
+           occurred_at, payload, created_at
+    FROM events
+    WHERE ($1::text IS NULL OR device_id = $1)
+      AND ($2::text IS NULL OR event_type = $2)
+      AND ($3::timestamptz IS NULL OR occurred_at >= $3)
+      AND ($4::timestamptz IS NULL OR occurred_at < $4)
+    ORDER BY occurred_at DESC, id DESC
+    LIMIT $5 OFFSET $6
+	`
+
+	rows, err := ER.pool.Query(
+		ctx,
+		query,
+		filter.DeviceID,
+		filter.EventType,
+		filter.From,
+		filter.To,
+		filter.Limit,
+		filter.Offset,
+	)
+	if err != nil {
+		return domain.EventsListResult{}, err
+	}
+	defer rows.Close()
+
+	res := domain.NewEventsListResult()
+	for rows.Next() {
+		var event domain.EventRepoRec
+		if err := rows.Scan(&event.ID, &event.EventID, &event.DeviceID, &event.EventType, &event.OccurredAt, &event.Payload, &event.CreatedAt); err != nil {
+			return *res, err
+		}
+		res.Events = append(res.Events, event)
+		res.Total++
+	}
+	return *res, nil
+}
