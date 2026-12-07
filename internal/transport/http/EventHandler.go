@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+
+	"github.com/jackc/pgx/v5"
 )
 
 type EventService interface {
@@ -88,6 +90,9 @@ func (event *EventHandler) GetEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := event.service.GetByID(r.Context(), idI)
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			http.Error(w, "Not found", http.StatusNotFound)
+		}
 		errStr := fmt.Sprintf("DB err: %v", err)
 		http.Error(w, errStr, http.StatusInternalServerError)
 		return
