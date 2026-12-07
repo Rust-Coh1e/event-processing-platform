@@ -55,8 +55,10 @@ type EventsFilter struct {
 type EventsListResult struct {
 	// ID         int64           `json:"id"`
 	// EventID    uuid.UUID       `json:"event_id"`
-	Events []EventRepoRec
-	Total  int
+	Events []EventRepoRec `json:"items"`
+	Limit  int            `json:"limit"`
+	Offset int            `json:"offset"`
+	Total  int            `json:"total"`
 }
 
 func NewEventsListResult() *EventsListResult {

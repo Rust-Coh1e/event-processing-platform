@@ -137,6 +137,16 @@ func (ER EventRepo) GetByID(ctx context.Context, id int) (domain.EventRepoRec, e
 
 func (ER EventRepo) List(ctx context.Context, filter domain.EventsFilter) (domain.EventsListResult, error) {
 
+	tx, err := ER.pool.BeginTx(ctx, pgx.TxOptions{
+		IsoLevel:   pgx.RepeatableRead,
+		AccessMode: pgx.ReadOnly,
+	})
+
+	if err != nil {
+		return domain.EventsListResult{}, fmt.Errorf("Failed to start tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
 	query := `
     SELECT id, event_id, device_id, event_type,
            occurred_at, payload, created_at
@@ -149,7 +159,7 @@ func (ER EventRepo) List(ctx context.Context, filter domain.EventsFilter) (domai
     LIMIT $5 OFFSET $6
 	`
 
-	rows, err := ER.pool.Query(
+	rows, err := tx.Query(
 		ctx,
 		query,
 		filter.DeviceID,
@@ -171,7 +181,37 @@ func (ER EventRepo) List(ctx context.Context, filter domain.EventsFilter) (domai
 			return *res, err
 		}
 		res.Events = append(res.Events, event)
-		res.Total++
+		// res.Total++
 	}
+
+	rows.Close()
+
+	queryTotal := `SELECT COUNT(*)
+	FROM events
+	WHERE ($1::text IS NULL OR device_id = $1)
+	AND ($2::text IS NULL OR event_type = $2)
+	AND ($3::timestamptz IS NULL OR occurred_at >= $3)
+	AND ($4::timestamptz IS NULL OR occurred_at < $4)`
+
+	err = tx.QueryRow(
+		ctx,
+		queryTotal,
+		filter.DeviceID,
+		filter.EventType,
+		filter.From,
+		filter.To,
+	).Scan(&res.Total)
+
+	if err != nil {
+		return domain.EventsListResult{}, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return domain.EventsListResult{}, fmt.Errorf("Err when commit: %w", err)
+	}
+
+	res.Limit = filter.Limit
+	res.Offset = filter.Offset
+
 	return *res, nil
 }

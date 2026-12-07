@@ -7,6 +7,7 @@ import (
 	"event-processing-platform/internal/domain"
 	"event-processing-platform/internal/service"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
@@ -126,16 +127,13 @@ func (event *EventHandler) List(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Offset must be int number", http.StatusBadRequest)
 			return
 		}
-		if offsetInt < 1 || offsetInt > 100 {
-			http.Error(w, "limit must be in range (0;100)", http.StatusBadRequest)
+		if offsetInt < 0 {
+			http.Error(w, "limit must be positive", http.StatusBadRequest)
 			return
 		}
 
 		filter.Offset = offsetInt
 	}
-
-	// Now we have full filter and validated params in it
-
 	// 	{
 	// "items": [
 	// 	{
@@ -153,6 +151,19 @@ func (event *EventHandler) List(w http.ResponseWriter, r *http.Request) {
 	// "total": 1
 	// }
 
+	// Now we have full filter and validated params in it
+
+	results, err := event.service.List(r.Context(), filter)
+	if err != nil {
+		http.Error(w, "Database error", http.StatusInternalServerError)
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+
+	if err := json.NewEncoder(w).Encode(results); err != nil {
+		slog.Error("failed to encode events", "error", err)
+	}
 }
 
 func (event *EventHandler) GetEvent(w http.ResponseWriter, r *http.Request) {
