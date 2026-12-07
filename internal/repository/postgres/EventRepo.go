@@ -126,12 +126,16 @@ func (ER EventRepo) GetByID(ctx context.Context, id int) (domain.EventRepoRec, e
 		&res.CreatedAt,
 	)
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.EventRepoRec{},
+				fmt.Errorf("get event by id %d: %w", id, domain.ErrEventNotFound)
+		}
 		return res, err // При подобном ответе проверить ErrNoRows
 	}
 	return res, err
 }
 
-func (ER EventRepo) List(ctx context.Context, filter domain.EventsReq) (domain.EventsListResult, error) {
+func (ER EventRepo) List(ctx context.Context, filter domain.EventsFilter) (domain.EventsListResult, error) {
 
 	query := `
     SELECT id, event_id, device_id, event_type,

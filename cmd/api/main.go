@@ -52,6 +52,7 @@ func main() {
 
 	mux.HandleFunc("GET /health", thttp.HealthHandler)
 	mux.HandleFunc("POST /api/v1/events", eventHandler.CreateEvent)
+	mux.HandleFunc("GET /api/v1/events/{id}", eventHandler.GetEvent)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()

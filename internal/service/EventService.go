@@ -9,10 +9,13 @@ import (
 	"github.com/google/uuid"
 )
 
+var ErrEventNotFound = errors.New("event not found")
+
 type EventRepo interface {
 	ExistsByID(ctx context.Context, event_id uuid.UUID) (bool, error)
 	Save(ctx context.Context, req domain.Event) (int, bool, error)
 	GetByID(ctx context.Context, id int) (domain.EventRepoRec, error)
+	List(ctx context.Context, filter domain.EventsFilter) (domain.EventsListResult, error)
 }
 
 type EventService struct {
@@ -58,9 +61,9 @@ func (es EventService) CreateEvent(ctx context.Context, req domain.EventRequest)
 }
 
 func (es EventService) GetByID(ctx context.Context, id int) (domain.EventRepoRec, error) {
-	res, err := es.repo.GetByID(ctx, id)
-	if err != nil {
-		return domain.EventRepoRec{}, err
-	}
-	return res, err
+	return es.repo.GetByID(ctx, id)
+}
+
+func (es EventService) List(ctx context.Context, filter domain.EventsFilter) (domain.EventsListResult, error) {
+	return es.repo.List(ctx, filter)
 }

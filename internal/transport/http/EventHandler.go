@@ -9,13 +9,13 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-
-	"github.com/jackc/pgx/v5"
+	"time"
 )
 
 type EventService interface {
 	CreateEvent(ctx context.Context, req domain.EventRequest) (int, bool, error)
 	GetByID(ctx context.Context, id int) (domain.EventRepoRec, error)
+	List(ctx context.Context, filter domain.EventsFilter) (domain.EventsListResult, error)
 }
 
 type EventHandler struct {
@@ -71,7 +71,87 @@ func (event *EventHandler) CreateEvent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (event *EventHandler) List(w http.ResponseWriter, r *http.Request) {
-	filter := r.URL.Query()
+	query := r.URL.Query()
+
+	filter := domain.EventsFilter{
+		Limit:  30,
+		Offset: 0,
+	}
+
+	if deviceID := query.Get("device_id"); deviceID != "" {
+		filter.DeviceID = &deviceID
+	}
+
+	if eventType := query.Get("event_type"); eventType != "" {
+		filter.EventType = &eventType
+	}
+
+	if from := query.Get("from"); from != "" {
+		fromTime, err := time.Parse(time.RFC3339, from)
+		if err != nil {
+			http.Error(w, "Bad time format, use RFC3339< example 2026-12-07T13:08:00Z", http.StatusBadRequest)
+			return
+		}
+
+		filter.From = &fromTime
+	}
+
+	if to := query.Get("to"); to != "" {
+		toTime, err := time.Parse(time.RFC3339, to)
+		if err != nil {
+			http.Error(w, "Bad time format, use RFC3339< example 2026-12-07T13:08:00Z", http.StatusBadRequest)
+			return
+		}
+
+		filter.To = &toTime
+	}
+
+	if limit := query.Get("limit"); limit != "" {
+		limitInt, err := strconv.Atoi(limit)
+		if err != nil {
+			http.Error(w, "Limit must be int number", http.StatusBadRequest)
+			return
+		}
+		if limitInt < 1 || limitInt > 100 {
+			http.Error(w, "limit must be in range (0;100)", http.StatusBadRequest)
+			return
+		}
+
+		filter.Limit = limitInt
+	}
+
+	if offset := query.Get("offset"); offset != "" {
+		offsetInt, err := strconv.Atoi(offset)
+		if err != nil {
+			http.Error(w, "Offset must be int number", http.StatusBadRequest)
+			return
+		}
+		if offsetInt < 1 || offsetInt > 100 {
+			http.Error(w, "limit must be in range (0;100)", http.StatusBadRequest)
+			return
+		}
+
+		filter.Offset = offsetInt
+	}
+
+	// Now we have full filter and validated params in it
+
+	// 	{
+	// "items": [
+	// 	{
+	// 	"id": 42,
+	// 	"event_id": "fbc6b03d-13ad-4e92-b8a5-a0a8dbde1641",
+	// 	"device_id": "sensor-001",
+	// 	"event_type": "temperature_exceeded",
+	// 	"occurred_at": "2026-11-16T10:00:00Z",
+	// 	"payload": {"temperature": 95.5},
+	// 	"created_at": "2026-11-16T10:00:01Z"
+	// 	}
+	// ],
+	// "limit": 10,
+	// "offset": 0,
+	// "total": 1
+	// }
 
 }
 
@@ -84,14 +164,19 @@ func (event *EventHandler) GetEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	idI, err := strconv.Atoi(id)
 	if err != nil {
-		errStr := fmt.Sprintf("Error convertint int:%w", err)
+		errStr := fmt.Sprintf("Error convertint int:%v", err)
 		http.Error(w, errStr, http.StatusBadRequest)
+		return
+	}
+	if idI <= 0 {
+		http.Error(w, "ID mustbe positive", http.StatusBadRequest)
 		return
 	}
 	res, err := event.service.GetByID(r.Context(), idI)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			http.Error(w, "Not found", http.StatusNotFound)
+		if errors.Is(err, domain.ErrEventNotFound) {
+			http.Error(w, "event not found", http.StatusNotFound)
+			return
 		}
 		errStr := fmt.Sprintf("DB err: %v", err)
 		http.Error(w, errStr, http.StatusInternalServerError)

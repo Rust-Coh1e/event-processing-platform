@@ -41,7 +41,7 @@ type EventRepoRec struct {
 	CreatedAt  time.Time       `json:"created_at"`
 }
 
-type EventsReq struct {
+type EventsFilter struct {
 	// ID         int64           `json:"id"`
 	// EventID    uuid.UUID       `json:"event_id"`
 	DeviceID  *string
